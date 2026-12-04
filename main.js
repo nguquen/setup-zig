@@ -62,6 +62,14 @@ async function downloadTarball(tarball_name, tarball_ext) {
 }
 
 async function retrieveTarball(tarball_name, tarball_ext) {
+  // A tarball restored from the Actions cache skips the signature check, and any job with
+  // access to the cache can write an entry. With `use-cache: false` it is always downloaded
+  // and verified, and never saved.
+  if (!core.getBooleanInput('use-cache')) {
+    core.info(`Caching disabled. Fetching Zig ${await common.getVersion()}`);
+    return await downloadTarball(tarball_name, tarball_ext);
+  }
+
   const cache_key = `setup-zig-tarball-${tarball_name}`;
   const tarball_cache_path = await common.getTarballCachePath();
 

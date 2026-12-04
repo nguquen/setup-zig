@@ -47,9 +47,11 @@ be https://ziglang.org/download to avoid the official website being hit with lar
 If you've experienced issues with a default mirror, please open an issue, and I will communicate with the
 mirror's owner or remove it from the list.
 
-If necessary, the caching of the global Zig cache directory can be disabled by setting the option
-`use-cache: false`. Don't do this without reason: preserving the Zig cache will typically speed things up
-and decrease the load on GitHub's runners.
+If necessary, caching can be disabled by setting the option `use-cache: false`. This turns off both the
+caching of the global Zig cache directory and the caching of the downloaded tarball, so the tarball is
+always fetched from a mirror and its signature verified. Don't do this without reason: caching will
+typically speed things up and decrease the load on GitHub's runners and the mirrors. It is meant for jobs
+that must not use anything another job could have written to the Actions cache, such as release builds.
 
 [mach-nominated]: https://machengine.org/about/nominated-zig/
 
@@ -57,7 +59,8 @@ and decrease the load on GitHub's runners.
 
 This action attempts to download the requested Zig tarball from a set of mirrors, in a random order. As
 a last resort, the official Zig website is used. The tarball's minisign signature is also downloaded and
-verified to ensure binaries have not been tampered with. The tarball is cached between runs and workflows.
+verified to ensure binaries have not been tampered with. The tarball is cached between runs and workflows,
+unless `use-cache` is `false`. A tarball restored from the cache is not verified again.
 
 The global Zig cache directory (`~/.cache/zig` on Linux) is automatically cached between runs, and all
 local caches are redirected to the global cache directory to make optimal use of this cross-run caching.
