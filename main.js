@@ -18,16 +18,33 @@ const CANONICAL_RELEASE = 'https://ziglang.org/download';
 // The URL of the mirror list. This should be an ASCII-encoded text file, with one mirror per LF-separated line.
 const MIRRORS_URL = 'https://ziglang.org/download/community-mirrors.txt';
 
+// How long fetching a signature or the mirror list may take, body included. Working mirrors answer
+// within a few seconds; an unreachable or stalled one would otherwise hold up the download for minutes.
+const FETCH_TIMEOUT_MS = 15_000;
+
+// Fetches a small file in full, throwing on a timeout, a connection error or a non-2xx status.
+async function fetchSmallFile(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!response.ok) {
+      throw new Error(`HTTP status ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
+  } catch (e) {
+    throw new Error(`failed to fetch '${url}': ${e.cause ?? e}`);
+  }
+}
+
 async function downloadFromMirror(mirror, tarball_filename) {
+  // The signature is fetched first, under a timeout, so that a mirror which does not respond is
+  // skipped quickly. `downloadTool` retries on failure, which costs minutes on a dead mirror.
+  const signature_data = await fetchSmallFile(`${mirror}/${tarball_filename}.minisig?source=github-mlugg-setup-zig`);
+  const signature = minisign.parseSignature(signature_data);
+
   const tarball_path = await tc.downloadTool(`${mirror}/${tarball_filename}?source=github-mlugg-setup-zig`);
-
-  const signature_response = await fetch(`${mirror}/${tarball_filename}.minisig?source=github-mlugg-setup-zig`);
-  const signature_data = Buffer.from(await signature_response.arrayBuffer());
-
   const tarball_data = await fs.readFile(tarball_path);
 
   const key = await minisign.parseKey(MINISIGN_KEY);
-  const signature = minisign.parseSignature(signature_data);
   if (!await minisign.verifySignature(key, signature, tarball_data)) {
     throw new Error(`signature verification failed for '${mirror}/${tarball_filename}'`);
   }
@@ -39,6 +56,7 @@ async function downloadFromMirror(mirror, tarball_filename) {
     throw new Error(`filename verification failed for '${mirror}/${tarball_filename}'`);
   }
 
+  core.info(`Signature verified: ${mirror}/${tarball_filename}`);
   return tarball_path;
 }
 
@@ -55,9 +73,10 @@ async function downloadTarball(tarball_filename) {
   let mirrors;
   try {
     // Fetch an up-to-date list of available mirrors from ziglang.org.
-    const mirrors_response = await fetch(MIRRORS_URL);
-    mirrors = (await mirrors_response.text()).split('\n').filter((url) => url.length != 0);
-  } catch {
+    const mirrors_data = await fetchSmallFile(MIRRORS_URL);
+    mirrors = mirrors_data.toString().split('\n').filter((url) => url.length != 0);
+  } catch (e) {
+    core.info(`Using the built-in mirror list: ${e.message}`);
     // ziglang.org itself is inaccessible. As a fallback (so that ziglang.org outages don't break
     // this Action), use a hardcoded mirror list. This was manually fetched from ziglang.org, and I
     // expect that at least some of these mirrors will continue working. It only needs to be updated
