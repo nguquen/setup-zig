@@ -60,7 +60,8 @@ caching of the global and local Zig cache directories and the caching of the dow
 tarball is always fetched from a mirror and its signature verified. Don't do this without reason: caching
 will typically speed things up and decrease the load on your Actions runners and the mirrors. It is meant
 for jobs that must not use anything another job could have written to the Actions cache, such as release
-builds.
+builds. A Zig installation already in the runner's tool cache is still reused unless `use-tool-cache` is
+`false`, which is the default on GitHub-hosted runners.
 
 If you are using a [matrix strategy][matrix] for your workflow, you may need to populate the `cache-key` option
 with all of your matrix variables to ensure that every job is correctly cached. Unfortunately, there is no way

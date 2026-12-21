@@ -27,6 +27,7 @@ async function fetchSmallFile(url) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) {
+      await response.body?.cancel();
       throw new Error(`HTTP status ${response.status}`);
     }
     return Buffer.from(await response.arrayBuffer());
